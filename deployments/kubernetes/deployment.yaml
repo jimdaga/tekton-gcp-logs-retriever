@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tekton-gcp-logs-retriever
+  namespace: tekton-pipelines
+  labels:
+    app: tekton-gcp-logs-retriever
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: tekton-gcp-logs-retriever
+  template:
+    metadata:
+      labels:
+        app: tekton-gcp-logs-retriever
+      annotations:
+        # GKE Workload Identity annotation
+        # Replace PROJECT_ID with your actual GCP project ID
+        iam.gke.io/gcp-service-account: tekton-logs-reader@PROJECT_ID.iam.gserviceaccount.com
+    spec:
+      serviceAccountName: tekton-logs-reader
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+      containers:
+      - name: tekton-gcp-logs-retriever
+        image: gcr.io/PROJECT_ID/tekton-gcp-logs-retriever:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        env:
+        - name: GCP_PROJECT_ID
+          value: "PROJECT_ID"  # Replace with your GCP project ID
+        - name: PORT
+          value: "8080"
+        - name: LOG_LEVEL
+          value: "info"
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tekton-logs-reader
+  namespace: tekton-pipelines
+  annotations:
+    # GKE Workload Identity annotation
+    # Replace PROJECT_ID with your actual GCP project ID
+    iam.gke.io/gcp-service-account: tekton-logs-reader@PROJECT_ID.iam.gserviceaccount.com
