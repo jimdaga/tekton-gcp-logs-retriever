@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.21 as builder
+FROM golang:1.24 as builder
 
 WORKDIR /app
 
@@ -17,7 +17,13 @@ COPY internal/ ./internal/
 RUN CGO_ENABLED=0 GOOS=linux go build -o /tekton-gcp-logs-retriever ./cmd/server
 
 # Runtime stage
-FROM gcr.io/distroless/base-debian12
+FROM alpine:latest
+
+# Add CA certificates for HTTPS requests to GCP
+RUN apk --no-cache add ca-certificates
+
+# Create non-root user
+RUN addgroup -g 65532 -S nonroot && adduser -u 65532 -S nonroot -G nonroot
 
 # Copy binary from builder
 COPY --from=builder /tekton-gcp-logs-retriever /

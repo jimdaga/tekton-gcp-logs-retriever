@@ -9,32 +9,11 @@ import (
 )
 
 // FormatLogEntry formats a logging entry into the expected text format.
-// Format: <timestamp> ::<level>::<message>
+// Format: <timestamp> <message>
 func FormatLogEntry(entry *logging.Entry) string {
 	timestamp := entry.Timestamp.Format(time.RFC3339)
-	level := severityToLevel(entry.Severity)
 	message := extractMessage(entry.Payload)
-
-	if level != "" {
-		return fmt.Sprintf("%s ::%s::%s", timestamp, level, message)
-	}
 	return fmt.Sprintf("%s %s", timestamp, message)
-}
-
-// severityToLevel maps GCP logging severity to Tekton Dashboard log levels
-func severityToLevel(severity logging.Severity) string {
-	switch severity {
-	case logging.Debug:
-		return "debug"
-	case logging.Info, logging.Notice:
-		return "info"
-	case logging.Warning:
-		return "warning"
-	case logging.Error, logging.Critical, logging.Alert, logging.Emergency:
-		return "error"
-	default:
-		return ""
-	}
 }
 
 // extractMessage extracts the message from various payload types

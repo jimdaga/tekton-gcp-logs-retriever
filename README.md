@@ -11,7 +11,7 @@ When Tekton Dashboard is configured with `--external-logs`, it makes fallback re
 - Implements Tekton Dashboard External Logs API
 - Fetches logs from Google Cloud Logging (GCP)
 - Supports time-based filtering
-- Enhanced log format with severity levels
+- Plain text log output (one line per entry)
 - Health and readiness probes
 - Graceful shutdown
 - Production-ready with Docker and Kubernetes manifests
@@ -19,7 +19,7 @@ When Tekton Dashboard is configured with `--external-logs`, it makes fallback re
 
 ## Prerequisites
 
-- Go 1.21 or later
+- Go 1.24 or later
 - Google Cloud Platform project with Cloud Logging API enabled
 - GCP credentials with `logging.viewer` role or equivalent permissions
 - Kubernetes cluster (for deployment)
@@ -81,12 +81,15 @@ The service supports multiple authentication methods in order of precedence:
 ## API Endpoints
 
 ### GET /logs/:namespace/:pod/:container
+### GET /:namespace/:pod/:container
 
 Retrieves logs for a specific container in a pod.
 
+**Note**: Both routes are supported for Tekton Dashboard compatibility. The `/logs/` prefix is recommended but optional.
+
 **Path Parameters:**
 - `namespace`: Kubernetes namespace
-- `pod`: Pod name
+- `pod`: Pod name (supports full or partial pod names)
 - `container`: Container name
 
 **Query Parameters (optional):**
@@ -99,17 +102,17 @@ Retrieves logs for a specific container in a pod.
 
 **Log Format:**
 ```
-<timestamp> ::<level>::<message>
+<timestamp> <message>
 ```
 
-Where `level` can be: `debug`, `info`, `warning`, `error`
+Logs are returned as plain text with ISO 8601 timestamps, one line per log entry, in chronological order (oldest first).
 
 **Example Response:**
 ```
-2025-11-19T10:30:45.123Z ::info::Starting task execution
-2025-11-19T10:30:46.456Z ::debug::Processing item 1
-2025-11-19T10:30:47.789Z ::warning::Retry attempt 2
-2025-11-19T10:30:48.012Z ::error::Connection failed
+2025-11-19T10:30:45.123Z Starting task execution
+2025-11-19T10:30:46.456Z Processing item 1
+2025-11-19T10:30:47.789Z Retry attempt 2
+2025-11-19T10:30:48.012Z Connection failed
 ```
 
 ### GET /health
@@ -121,6 +124,8 @@ Health check endpoint that always returns 200 OK if the server is running.
 Readiness check endpoint that returns 200 OK if the GCP Logging client is initialized.
 
 ## GCP Setup
+
+**Note**: If you're using the Helm chart with Config Connector enabled (`gcp.configConnector.enabled=true`), these steps are automated and can be skipped. See the Helm deployment section above.
 
 ### 1. Enable Cloud Logging API
 
@@ -173,6 +178,60 @@ gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/tekton-gcp-logs-retriever:late
 ```
 
 ## Kubernetes Deployment
+
+### Option 1: Helm Chart (Recommended)
+
+The easiest way to deploy is using the provided Helm chart:
+
+```bash
+# Install with Helm
+helm install tekton-logs-retriever ./charts/tekton-gcp-logs-retriever \
+  -n tekton-pipelines \
+  --set gcp.projectId=YOUR_PROJECT_ID \
+  --set gcp.workloadIdentity.serviceAccountEmail=tekton-logs-reader@YOUR_PROJECT_ID.iam.gserviceaccount.com \
+  --set image.repository=gcr.io/YOUR_PROJECT_ID/tekton-gcp-logs-retriever
+
+# Or create a custom values file
+cat > my-values.yaml <<EOF
+gcp:
+  projectId: "YOUR_PROJECT_ID"
+  workloadIdentity:
+    enabled: true
+    serviceAccountEmail: "tekton-logs-reader@YOUR_PROJECT_ID.iam.gserviceaccount.com"
+
+image:
+  repository: gcr.io/YOUR_PROJECT_ID/tekton-gcp-logs-retriever
+  tag: "latest"
+EOF
+
+helm install tekton-logs-retriever ./charts/tekton-gcp-logs-retriever \
+  -n tekton-pipelines \
+  -f my-values.yaml
+```
+
+**Automated GCP Setup with Config Connector (Optional)**
+
+If you have [Config Connector](https://cloud.google.com/config-connector/docs/overview) installed in your cluster, the Helm chart can automatically create and configure the GCP service account:
+
+```bash
+# Enable Config Connector to automate GCP resource provisioning
+helm install tekton-logs-retriever ./charts/tekton-gcp-logs-retriever \
+  -n tekton-pipelines \
+  --set gcp.projectId=YOUR_PROJECT_ID \
+  --set gcp.configConnector.enabled=true \
+  --set image.repository=gcr.io/YOUR_PROJECT_ID/tekton-gcp-logs-retriever
+```
+
+This automatically creates:
+- GCP IAM service account
+- IAM role bindings (logging.viewer)
+- Workload Identity binding
+
+With Config Connector enabled, you can skip the manual GCP setup steps below.
+
+See [charts/tekton-gcp-logs-retriever/README.md](charts/tekton-gcp-logs-retriever/README.md) for full Helm chart documentation.
+
+### Option 2: Manual Deployment with kubectl
 
 ### 1. Set Up Workload Identity (GKE)
 

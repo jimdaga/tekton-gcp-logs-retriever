@@ -54,7 +54,10 @@ func main() {
 
 	// Set up HTTP router
 	router := mux.NewRouter()
+	// Primary route with /logs prefix (recommended)
 	router.HandleFunc("/logs/{namespace}/{pod}/{container}", handler.GetLogs).Methods("GET")
+	// Alternative route without /logs prefix (for Tekton Dashboard compatibility)
+	router.HandleFunc("/{namespace}/{pod}/{container}", handler.GetLogs).Methods("GET")
 	router.HandleFunc("/health", handler.HealthCheck).Methods("GET")
 	router.HandleFunc("/ready", handler.ReadinessCheck).Methods("GET")
 
