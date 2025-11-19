@@ -1,0 +1,67 @@
+Thank you for installing {{ .Chart.Name }}!
+
+Your release is named {{ .Release.Name }}.
+
+To learn more about the release, try:
+
+  $ helm status {{ .Release.Name }} -n {{ .Release.Namespace }}
+  $ helm get all {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+The Tekton GCP Logs Retriever is now running!
+
+Service Information:
+--------------------
+  Name: {{ include "tekton-gcp-logs-retriever.fullname" . }}
+  Namespace: {{ .Release.Namespace }}
+  Type: {{ .Values.service.type }}
+  Port: {{ .Values.service.port }}
+
+GCP Configuration:
+------------------
+  Project ID: {{ .Values.gcp.projectId }}
+{{- if .Values.gcp.workloadIdentity.enabled }}
+  Workload Identity: Enabled
+  GCP Service Account: {{ .Values.gcp.workloadIdentity.serviceAccountEmail }}
+{{- else }}
+  Workload Identity: Disabled
+{{- end }}
+
+Next Steps:
+-----------
+{{- if .Values.gcp.workloadIdentity.enabled }}
+1. Ensure Workload Identity is configured:
+
+   gcloud iam service-accounts add-iam-policy-binding \
+     {{ .Values.gcp.workloadIdentity.serviceAccountEmail }} \
+     --role roles/iam.workloadIdentityUser \
+     --member "serviceAccount:{{ .Values.gcp.projectId }}.svc.id.goog[{{ .Release.Namespace }}/{{ include "tekton-gcp-logs-retriever.serviceAccountName" . }}]"
+
+2. Ensure the GCP service account has logging.viewer permissions:
+
+   gcloud projects add-iam-policy-binding {{ .Values.gcp.projectId }} \
+     --member="serviceAccount:{{ .Values.gcp.workloadIdentity.serviceAccountEmail }}" \
+     --role="roles/logging.viewer"
+{{- end }}
+
+3. Configure Tekton Dashboard to use this service:
+
+   kubectl set env deployment/tekton-dashboard \
+     -n tekton-pipelines \
+     --external-logs=http://{{ include "tekton-gcp-logs-retriever.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/logs
+
+   Or add to your Tekton Dashboard deployment:
+
+   args:
+     - --external-logs=http://{{ include "tekton-gcp-logs-retriever.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/logs
+
+4. Verify the deployment:
+
+   kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/name={{ include "tekton-gcp-logs-retriever.name" . }}
+   kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/name={{ include "tekton-gcp-logs-retriever.name" . }}
+
+5. Test the service:
+
+   kubectl run -it --rm debug --image=curlimages/curl --restart=Never -- \
+     curl http://{{ include "tekton-gcp-logs-retriever.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/health
+
+For more information, visit: https://github.com/jimdaga/tekton-gcp-logs-retriever

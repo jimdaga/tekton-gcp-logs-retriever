@@ -1,0 +1,125 @@
+# Default values for tekton-gcp-logs-retriever
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+replicaCount: 2
+
+image:
+  repository: gcr.io/YOUR_PROJECT_ID/tekton-gcp-logs-retriever
+  pullPolicy: Always
+  # Overrides the image tag whose default is the chart appVersion.
+  tag: "latest"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# GCP Configuration
+gcp:
+  # Your GCP project ID (REQUIRED)
+  projectId: "YOUR_PROJECT_ID"
+  # For Workload Identity (recommended for GKE)
+  workloadIdentity:
+    enabled: true
+    # GCP service account email
+    serviceAccountEmail: "tekton-logs-reader@YOUR_PROJECT_ID.iam.gserviceaccount.com"
+  # Google Config Connector - automatically create GCP resources
+  configConnector:
+    # Enable Config Connector resource creation
+    # Requires Config Connector to be installed in the cluster
+    enabled: false
+    # GCP service account name (without @PROJECT_ID.iam.gserviceaccount.com)
+    serviceAccountName: "tekton-logs-reader"
+    # Service account display name
+    serviceAccountDisplayName: "Tekton Logs Reader"
+    # Service account description
+    serviceAccountDescription: "Service account for Tekton GCP Logs Retriever to access Cloud Logging"
+    # IAM roles to grant to the service account
+    iamRoles:
+      - "roles/logging.viewer"
+
+# Service account configuration
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: "tekton-logs-reader"
+
+# Application configuration
+config:
+  # HTTP server port
+  port: 8080
+  # Logging level (debug, info, warn, error)
+  logLevel: "info"
+  # Cache TTL in minutes (default: 10)
+  cacheTTL: 10
+  # Max log entries per request (default: 1000)
+  maxLogEntries: 1000
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  fsGroup: 65532
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+resources:
+  limits:
+    cpu: 200m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+# Tekton Dashboard integration
+tektonDashboard:
+  # Automatically configure Tekton Dashboard to use this service
+  # This will patch the tekton-dashboard deployment
+  configure: false
+  namespace: tekton-pipelines

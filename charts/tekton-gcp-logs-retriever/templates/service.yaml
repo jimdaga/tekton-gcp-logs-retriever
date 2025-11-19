@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tekton-gcp-logs-retriever.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tekton-gcp-logs-retriever.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+  - port: {{ .Values.service.port }}
+    targetPort: http
+    protocol: TCP
+    name: http
+  selector:
+    {{- include "tekton-gcp-logs-retriever.selectorLabels" . | nindent 4 }}

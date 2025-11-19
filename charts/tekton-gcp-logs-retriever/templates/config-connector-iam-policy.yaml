@@ -1,0 +1,21 @@
+{{- if .Values.gcp.configConnector.enabled }}
+{{- range $index, $role := .Values.gcp.configConnector.iamRoles }}
+---
+apiVersion: iam.cnrm.cloud.google.com/v1beta1
+kind: IAMPolicyMember
+metadata:
+  name: {{ include "tekton-gcp-logs-retriever.fullname" $ }}-{{ $index }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "tekton-gcp-logs-retriever.labels" $ | nindent 4 }}
+  annotations:
+    cnrm.cloud.google.com/project-id: {{ $.Values.gcp.projectId }}
+spec:
+  member: serviceAccount:{{ $.Values.gcp.configConnector.serviceAccountName }}@{{ $.Values.gcp.projectId }}.iam.gserviceaccount.com
+  role: {{ $role }}
+  resourceRef:
+    apiVersion: resourcemanager.cnrm.cloud.google.com/v1beta1
+    kind: Project
+    external: projects/{{ $.Values.gcp.projectId }}
+{{- end }}
+{{- end }}
